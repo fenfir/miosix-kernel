@@ -16,7 +16,12 @@ set(MIOSIX_MULTILIB_PATH csky/ck803/nofp)
 # .ctors section. kernel_global_objects.pl is adapted to rename kernel-object
 # .ctors -> .miosix_init_array so kernel global ctors still run before the
 # kernel starts (the EABI .init_array path ARM uses by default).
-set(MIOSIX_CPU_FLAGS -mcpu=ck803 -EL)
+# The CPU variant is a cache variable, so a build with a toolchain made for
+# another variant can name it: -DHD2_MCPU=ck803se for the toolchain with the
+# classic DSP extension (muls, mulsa). The linker needs every object of an
+# image, and the toolchain's libraries, to be the same variant.
+set(HD2_MCPU "ck803" CACHE STRING "C-SKY CPU variant for -mcpu")
+set(MIOSIX_CPU_FLAGS -mcpu=${HD2_MCPU} -EL)
 set(MIOSIX_CHIP_C_FLAGS -D_CHIP_HR_C7000)
 set(MIOSIX_CHIP_CXX_FLAGS -D_CHIP_HR_C7000)
 
