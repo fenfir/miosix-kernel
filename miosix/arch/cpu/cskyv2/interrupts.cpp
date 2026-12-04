@@ -197,9 +197,6 @@ extern "C" void csky_isr_yield()
 extern "C" volatile unsigned int hd2IrqDispatches=0;
 extern "C" volatile unsigned int hd2IrqUs=0;
 extern "C" volatile unsigned int hd2IrqSrc[64]={0};
-// Program counter of whatever the interrupt hit, in 256 byte buckets over the
-// flash image from 0x0300d000 (600 KB). A poor man's sampling profiler.
-extern "C" volatile unsigned short hd2PcHist[2400]={0};
 #endif
 
 extern "C" void csky_isr_dispatch()
@@ -213,14 +210,6 @@ extern "C" void csky_isr_dispatch()
     //too so adding a >=32 source later "just works".
     unsigned int pend0=HRC7000_PIC_INT_ST  & ~HRC7000_PIC_MASK;
     unsigned int pend1=HRC7000_PIC_INT_ST1 & ~HRC7000_PIC_MASK1;
-    #ifdef HD2_IRQ_STATS
-    {
-        unsigned int epc;
-        asm volatile("mfcr %0, cr<4, 0>":"=r"(epc));
-        unsigned int b=(epc-0x0300d000u)>>8;
-        if(b<2400u && hd2PcHist[b]<65535u) hd2PcHist[b]=hd2PcHist[b]+1;
-    }
-    #endif
     #ifdef HD2_IRQ_STATS
     hd2IrqDispatches=hd2IrqDispatches+1;
     for(unsigned int src=0; src<32; src++)
