@@ -62,8 +62,27 @@ static bool clkWaitBitStable(unsigned int mask)
     return false;
 }
 
+// Clock registers as the IAP hands them over, saved before the PLL bring-up
+// below. The IAP computes its UART divisor from this clock state, so it only
+// talks at 57600 again after restorePrePllClocks() puts them back. The area
+// is outside .bss and the heap (see unikernel.ld), so it is never cleared.
+#define PREPLL_SNAPSHOT  (reinterpret_cast<volatile unsigned int*>(0x0004efc0u))
+#define PREPLL_MAGIC     0x504c4c31u // "PLL1"
+
+static volatile unsigned int * const prePllRegs[] = {
+    &SOCSYS_CLK_CTRL, &SOCSYS_APLL, &SOCSYS_REG10, &SOCSYS_CLKDIV_18,
+    &SOCSYS_CLKDIV_1C, &SOCSYS_CLKDIV_20, &SOCSYS_REG24, &SOCSYS_REG28,
+    &SOCSYS_REG2C, &SOCSYS_REG30
+};
+static constexpr unsigned int numPrePllRegs =
+    sizeof(prePllRegs) / sizeof(prePllRegs[0]);
+
 void IRQmemoryAndClockInit()
 {
+    PREPLL_SNAPSHOT[0] = PREPLL_MAGIC;
+    for(unsigned int i = 0; i < numPrePllRegs; i++)
+        PREPLL_SNAPSHOT[1 + i] = *prePllRegs[i];
+
     //--- Disable the watchdog FIRST. The Dahua IAP enables the DW_apb_wdt
     //(0x14010000); a standalone firmware that never "knocks" it gets reset-
     //looped (continuous IAP re-run + UART junk, LEDs stuck early). Unlock
@@ -98,3 +117,23 @@ void IRQmemoryAndClockInit()
 }
 
 } //namespace miosix
+
+/**
+ * Put the SoC clock registers back to the state the IAP handed over, so the
+ * IAP's UART divisor is right again. Call with interrupts off, right before
+ * jumping to the BOOTROM.
+ * \return false when no snapshot exists (nothing is changed)
+ */
+extern "C" bool hd2_restorePrePllClocks()
+{
+    using namespace miosix;
+
+    if(PREPLL_SNAPSHOT[0] != PREPLL_MAGIC)
+        return false;
+
+    // Disengage the PLLs first, then restore the dividers and gates
+    for(unsigned int i = 0; i < numPrePllRegs; i++)
+        *prePllRegs[i] = PREPLL_SNAPSHOT[1 + i];
+    clkBusyDelay();
+    return true;
+}

@@ -39,7 +39,10 @@ _irq_stack_size = 1024;
 MEMORY
 {
     flash(rx) : ORIGIN = 0x0300d000, LENGTH = 614400
-    ram(wx)   : ORIGIN = 0x00020000, LENGTH = 0x2F000   /* 188 KiB: 0x20000..0x4f000 */
+    /* The top 64 bytes (0x4efc0..0x4f000) hold the pre-PLL clock register
+     * snapshot taken by IRQmemoryAndClockInit(). Nothing zeroes it, so the
+     * firmware can restore the IAP clocks before jumping back to the IAP. */
+    ram(wx)   : ORIGIN = 0x00020000, LENGTH = 0x2EFC0   /* 0x20000..0x4efc0 */
 }
 
 INCLUDE ldscripts/miosix-flash-ram.ld
