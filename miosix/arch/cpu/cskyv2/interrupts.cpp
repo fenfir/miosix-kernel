@@ -197,12 +197,19 @@ extern "C" void csky_isr_yield()
 extern "C" volatile unsigned int hd2IrqDispatches=0;
 extern "C" volatile unsigned int hd2IrqUs=0;
 extern "C" volatile unsigned int hd2IrqSrc[64]={0};
+// Where the time goes, in ticks of the 42 MHz timer (HRC7000_TMR channel 0
+// counts down): A entry to the PIC reads done, B the handlers, C the status
+// clear and end of interrupt, D the scheduler run that follows.
+extern "C" volatile unsigned int hd2SegTicks[4]={0};
+extern "C" volatile unsigned int hd2WakeTicks=0;   //IRQwakeThreads() inside B
+#define HD2_TICKS() (0xFFFFFFFFu-HRC7000_TMR(0,0x04u))
 #endif
 
 extern "C" void csky_isr_dispatch()
 {
     #ifdef HD2_IRQ_STATS
     long long hd2T0=IRQgetTime();
+    unsigned int hd2tA=HD2_TICKS();
     #endif
     s_inIrq=true;   //handlers calling IRQinvokeScheduler defer (don't switch here)
 
@@ -217,6 +224,9 @@ extern "C" void csky_isr_dispatch()
         if(pend0 & (1u<<src)) hd2IrqSrc[src]=hd2IrqSrc[src]+1;
         if(pend1 & (1u<<src)) hd2IrqSrc[32+src]=hd2IrqSrc[32+src]+1;
     }
+    #endif
+    #ifdef HD2_IRQ_STATS
+    unsigned int hd2tB=HD2_TICKS();
     #endif
     for(unsigned int src=0; src<32; src++)
         if(pend0 & (1u<<src)) { IrqSlot &s=g_irqSlots[src]; if(s.fn) s.fn(s.arg); }
@@ -235,6 +245,9 @@ extern "C" void csky_isr_dispatch()
     //IRQ storm that re-runs the overflow handler ~thousands/s, racing getTime()
     //and collapsing all sleeps into a busy-loop. Write AFTER the handlers run so
     //a level source they de-asserted stays clear; one still asserting re-latches.
+    #ifdef HD2_IRQ_STATS
+    unsigned int hd2tC=HD2_TICKS();
+    #endif
     if(pend0) HRC7000_PIC_INT_ST =pend0;
     if(pend1) HRC7000_PIC_INT_ST1=pend1;
     HRC7000_PIC_COW1=HRC7000_PIC_COW1_EOI;          //PIC interrupt-end (pop in-service)
@@ -243,8 +256,20 @@ extern "C" void csky_isr_dispatch()
     #ifdef HD2_IRQ_STATS
     hd2IrqUs=hd2IrqUs+static_cast<unsigned int>((IRQgetTime()-hd2T0)/1000);
     #endif
+    #ifdef HD2_IRQ_STATS
+    unsigned int hd2tD=HD2_TICKS();
+    #endif
     s_inIrq=false;  //about to leave IRQ ctx (generic_irq_entry's CTX_RESTORE switches)
     if(s_schedPending) { s_schedPending=false; Scheduler::IRQrunScheduler(); }
+    #ifdef HD2_IRQ_STATS
+    {
+        unsigned int hd2tE=HD2_TICKS();
+        hd2SegTicks[0]=hd2SegTicks[0]+(hd2tB-hd2tA);   //A: PIC reads and counting
+        hd2SegTicks[1]=hd2SegTicks[1]+(hd2tC-hd2tB);   //B: the handlers
+        hd2SegTicks[2]=hd2SegTicks[2]+(hd2tD-hd2tC);   //C: clear and EOI
+        hd2SegTicks[3]=hd2SegTicks[3]+(hd2tE-hd2tD);   //D: the scheduler run
+    }
+    #endif
 }
 
 //-----------------------------------------------------------------------------

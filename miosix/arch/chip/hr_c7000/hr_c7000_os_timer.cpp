@@ -140,6 +140,10 @@ void IRQosTimerSetInterrupt(long long ns) noexcept
     TMR_CTRL(WAKE_CH)=TMR_CTRL_USERDEF|TMR_CTRL_ENABLE; //enable, IRQ unmasked (bit2=0)
 }
 
+#ifdef HD2_IRQ_STATS
+extern "C" volatile unsigned int hd2WakeTicks;   //defined in cskyv2/interrupts.cpp
+#endif
+
 /// WAKE_CH ISR body (registered via IRQregisterIrq; runs inside csky_isr_dispatch).
 static void wakeIrqHandler(void*)
 {
@@ -149,7 +153,13 @@ static void wakeIrqHandler(void*)
 
     long long now=irqNs;
     irqNs=0x7FFFFFFFFFFFFFFFLL;
+    #ifdef HD2_IRQ_STATS
+    unsigned int hd2w0=IRQtimeCounter();
+    #endif
     IRQwakeThreads(now);   //kernel wakes due threads + reschedules (sets s_schedPending)
+    #ifdef HD2_IRQ_STATS
+    hd2WakeTicks=hd2WakeTicks+(IRQtimeCounter()-hd2w0);
+    #endif
 }
 
 /// TIME_CH overflow ISR body: clear the channel IRQ (Timer1EOI is read-clear,
@@ -200,3 +210,55 @@ unsigned int osTimerGetFrequency()
 }
 
 } //namespace miosix
+
+#ifdef HD2_IRQ_STATS
+namespace miosix {
+
+/**
+ * Time the pieces of the timer path for the OpenRTX debug shell (op 'T'). Each
+ * is called 100 times with interrupts off and timed with the free-running
+ * counter, so out[] holds total ticks of the 42 MHz timer for 100 calls, divide
+ * by 4200 for microseconds per call:
+ *   out[0] IRQgetTimeTick()          out[1] ticksToNs()
+ *   out[2] nsToTicks() (round trip)  out[3] ns * 21 / 500
+ *   out[4] IRQosTimerSetInterrupt()  out[5] empty loop (the cost of timing)
+ */
+extern "C" void hd2_timerBench(unsigned int *out)
+{
+    FastGlobalIrqLock dLock;
+    const long long savedIrqNs=irqNs;
+    volatile long long sink=0;
+    unsigned int t0,t1;
+    long long now=IRQgetTimeTick();
+    long long ns=ticksToNs(now)+1500000LL;   //1.5 ms ahead
+
+    t0=IRQtimeCounter();
+    for(int i=0;i<100;i++) sink=sink+i;
+    t1=IRQtimeCounter(); out[5]=t1-t0;
+
+    t0=IRQtimeCounter();
+    for(int i=0;i<100;i++) sink=sink+IRQgetTimeTick();
+    t1=IRQtimeCounter(); out[0]=t1-t0;
+
+    t0=IRQtimeCounter();
+    for(int i=0;i<100;i++) sink=sink+ticksToNs(now+i);
+    t1=IRQtimeCounter(); out[1]=t1-t0;
+
+    t0=IRQtimeCounter();
+    for(int i=0;i<100;i++) sink=sink+nsToTicks(1500000LL+i*1000);
+    t1=IRQtimeCounter(); out[2]=t1-t0;
+
+    t0=IRQtimeCounter();
+    for(int i=0;i<100;i++) sink=sink+((1500000LL+i*1000)*21)/500;
+    t1=IRQtimeCounter(); out[3]=t1-t0;
+
+    t0=IRQtimeCounter();
+    for(int i=0;i<100;i++) IRQosTimerSetInterrupt(ns+i);
+    t1=IRQtimeCounter(); out[4]=t1-t0;
+
+    //put the wake timer back the way the scheduler left it
+    IRQosTimerSetInterrupt(savedIrqNs);
+}
+
+} //namespace miosix
+#endif
