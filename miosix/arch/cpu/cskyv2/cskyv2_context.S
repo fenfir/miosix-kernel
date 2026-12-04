@@ -58,10 +58,46 @@
  *   buffer, whose word[0] (STACK_OFFSET_IN_CTXSAVE=0) holds the thread SP. *
  ***************************************************************************/
 
-    .equ FRAME_SIZE, 0x48      /* 72 bytes, == CTXSAVE_ON_STACK */
     .equ OFF_R15,    0x38
     .equ OFF_EPC,    0x3c
     .equ OFF_EPSR,   0x40
+
+/* With the classic DSP extension (-mcpu=ck803se) the compiler, and libgcc's
+ * soft-float routines, use the HI/LO accumulator pair (muls, mulsa, mulu, then
+ * mfhi/mflo). HI/LO are not saved by the hardware on an interrupt, so without
+ * the code below an interrupt or a preemption between a multiply and the read of
+ * its result lets another thread, or the kernel's own time conversion in the
+ * interrupt handler, overwrite them: the multiply returns the wrong product.
+ * The frame is 80 bytes then: HI at +0x44, LO at +0x48, pad at +0x4c. Keep
+ * CTXSAVE_ON_STACK (cpu_const_impl.h) and initKernelThreadCtxsave (cpu.cpp)
+ * in step. */
+#ifdef __CSKY_DSP__
+    .equ FRAME_SIZE, 0x50      /* 80 bytes, == CTXSAVE_ON_STACK */
+    .equ OFF_HI,     0x44
+    .equ OFF_LO,     0x48
+
+    .macro  SAVE_HILO           /* r0 is free: it is already saved in the frame */
+    mfhi    r0
+    st.w    r0, (sp, OFF_HI)
+    mflo    r0
+    st.w    r0, (sp, OFF_LO)
+    .endm
+
+    .macro  RESTORE_HILO        /* r0 is reloaded from the frame right after */
+    ld.w    r0, (sp, OFF_HI)
+    mthi    r0
+    ld.w    r0, (sp, OFF_LO)
+    mtlo    r0
+    .endm
+#else
+    .equ FRAME_SIZE, 0x48      /* 72 bytes, == CTXSAVE_ON_STACK */
+
+    .macro  SAVE_HILO
+    .endm
+
+    .macro  RESTORE_HILO
+    .endm
+#endif
 
     .text
     .align  2
@@ -78,6 +114,7 @@
     st.w    r0, (sp, OFF_EPC)
     mfcr    r0, cr<2, 0>            /* EPSR = HW-saved resume PSR */
     st.w    r0, (sp, OFF_EPSR)
+    SAVE_HILO
     lrw     r0, ctxsave             /* r0 = &ctxsave[0] (the pointer slot) */
     ld.w    r0, (r0, 0)             /* r0 = ctxsave[0] (-> thread buffer) */
     st.w    sp, (r0, 0)             /* thread buffer[0] = thread SP */
@@ -98,6 +135,7 @@
     ld.w    r0, (sp, OFF_EPC)
     mtcr    r0, cr<4, 0>            /* EPC  <- resume PC (launcher for new thr) */
     ld.w    r15, (sp, OFF_R15)
+    RESTORE_HILO
     ldm     r0-r13, (sp)            /* restore r0..r13 (r0/r1 = args for new thr) */
     addi    sp, sp, FRAME_SIZE
     rte                             /* PC<-EPC, PSR<-EPSR; re-enables IE */
@@ -129,6 +167,7 @@ csky_yield_switch:
     subi    sp, sp, FRAME_SIZE
     stm     r0-r13, (sp)
     st.w    r15, (sp, OFF_R15)         /* real return address of the caller */
+    SAVE_HILO
     mfcr    r0, psr
     st.w    r0, (sp, OFF_EPSR)         /* resume with the live PSR (IE=1 here, so
                                           the rte below re-enables IRQs on resume) */
@@ -156,6 +195,7 @@ csky_yield_switch:
     ld.w    r0, (sp, OFF_EPC)
     mtcr    r0, cr<4, 0>
     ld.w    r15, (sp, OFF_R15)
+    RESTORE_HILO
     ldm     r0-r13, (sp)
     addi    sp, sp, FRAME_SIZE
     rte

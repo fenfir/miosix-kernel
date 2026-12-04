@@ -34,7 +34,13 @@ const unsigned char CTXSAVE_SIZE=2;
 ///   r0-r13 (stm, 14 words) + r15/lr (1) + EPC (1) + EPSR (1) = 17 words = 68B,
 /// padded to 72 (8-byte ABI stack alignment). sp(r14) is NOT in the frame — it
 /// is the frame pointer itself, published to ctxsave[0]. ck803 has no GBR/r28.
+#ifdef __CSKY_DSP__
+// 20 words: r0-r13, r15, EPC, EPSR, HI, LO, pad. The classic DSP extension
+// (-mcpu=ck803se) has the HI/LO accumulators, see cskyv2_context.S
+const unsigned int CTXSAVE_ON_STACK=80;
+#else
 const unsigned int CTXSAVE_ON_STACK=72;    // 18 words: r0-r13, r15, EPC, EPSR, pad
+#endif
 
 /// \internal Stack alignment required by the C-SKY V2 ABI.
 const unsigned int CTXSAVE_STACK_ALIGNMENT=8;

@@ -52,7 +52,13 @@ void initKernelThreadCtxsave(unsigned int *ctxsave, void (*pc)(void *(*)(void*),
     //its first privileged/MMIO access faults. (Was csky_get_psr()|IE|EE, which
     //could drop bit31 and leave the thread in user mode.)
     frame[16]=(1u<<31)|(1u<<CK803S_PSR_EE_BIT)|(1u<<CK803S_PSR_IE_BIT); //0x80000140
+#ifdef __CSKY_DSP__
+    frame[17]=0;                                                // HI  (+0x44)
+    frame[18]=0;                                                // LO  (+0x48)
+    frame[19]=0;                                                // pad (+0x4c) 8-byte align
+#else
     frame[17]=0;                                                // pad (+0x44) 8-byte align
+#endif
 
     ctxsave[STACK_OFFSET_IN_CTXSAVE]=reinterpret_cast<unsigned int>(frame); //ctxsave[0]=SP
 }
