@@ -191,14 +191,33 @@ extern "C" void csky_isr_yield()
 
 /// PIC path: service every fired+enabled source, PIC-EOI, then reschedule iff a
 /// handler requested it (IRQinvokeScheduler set s_schedPending while IE was off).
+#ifdef HD2_IRQ_STATS
+// Debug counters for the OpenRTX debug shell: dispatches, per PIC source and
+// the time spent in the dispatcher (without the context save and restore).
+extern "C" volatile unsigned int hd2IrqDispatches=0;
+extern "C" volatile unsigned int hd2IrqUs=0;
+extern "C" volatile unsigned int hd2IrqSrc[64]={0};
+#endif
+
 extern "C" void csky_isr_dispatch()
 {
+    #ifdef HD2_IRQ_STATS
+    long long hd2T0=IRQgetTime();
+    #endif
     s_inIrq=true;   //handlers calling IRQinvokeScheduler defer (don't switch here)
 
     //Only sources 0..31 (the timer tick) are wired today; scan the high half
     //too so adding a >=32 source later "just works".
     unsigned int pend0=HRC7000_PIC_INT_ST  & ~HRC7000_PIC_MASK;
     unsigned int pend1=HRC7000_PIC_INT_ST1 & ~HRC7000_PIC_MASK1;
+    #ifdef HD2_IRQ_STATS
+    hd2IrqDispatches=hd2IrqDispatches+1;
+    for(unsigned int src=0; src<32; src++)
+    {
+        if(pend0 & (1u<<src)) hd2IrqSrc[src]=hd2IrqSrc[src]+1;
+        if(pend1 & (1u<<src)) hd2IrqSrc[32+src]=hd2IrqSrc[32+src]+1;
+    }
+    #endif
     for(unsigned int src=0; src<32; src++)
         if(pend0 & (1u<<src)) { IrqSlot &s=g_irqSlots[src]; if(s.fn) s.fn(s.arg); }
     for(unsigned int src=0; src<32; src++)
@@ -221,6 +240,9 @@ extern "C" void csky_isr_dispatch()
     HRC7000_PIC_COW1=HRC7000_PIC_COW1_EOI;          //PIC interrupt-end (pop in-service)
     asm volatile("":::"memory");
 
+    #ifdef HD2_IRQ_STATS
+    hd2IrqUs=hd2IrqUs+static_cast<unsigned int>((IRQgetTime()-hd2T0)/1000);
+    #endif
     s_inIrq=false;  //about to leave IRQ ctx (generic_irq_entry's CTX_RESTORE switches)
     if(s_schedPending) { s_schedPending=false; Scheduler::IRQrunScheduler(); }
 }
