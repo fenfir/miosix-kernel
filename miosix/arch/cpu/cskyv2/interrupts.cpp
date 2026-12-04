@@ -184,7 +184,7 @@ extern "C" void csky_fault_handler(unsigned int *f, unsigned int psr)
 
 /// Run the scheduler (repoint ctxsave[]) — called by csky_yield_switch (after
 /// it has saved the current thread) and by the IRQ dispatcher.
-extern "C" void csky_isr_yield()
+extern "C" __attribute__((section(".data.hd2ram.isr_yield"))) void csky_isr_yield()
 {
     Scheduler::IRQrunScheduler();
 }
@@ -205,7 +205,7 @@ extern "C" volatile unsigned int hd2WakeTicks=0;   //IRQwakeThreads() inside B
 #define HD2_TICKS() (0xFFFFFFFFu-HRC7000_TMR(0,0x04u))
 #endif
 
-extern "C" void csky_isr_dispatch()
+extern "C" __attribute__((section(".data.hd2ram.isr_dispatch"))) void csky_isr_dispatch()
 {
     #ifdef HD2_IRQ_STATS
     long long hd2T0=IRQgetTime();

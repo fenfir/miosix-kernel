@@ -63,8 +63,10 @@ SECTIONS
         /* Interrupt vectors must be placed at the start of flash */
         KEEP(*(.isr_vector))
         
-        *(.text)
-        *(.text.*)
+        /* HD2: the hot kernel interrupt and scheduler code runs from SRAM, see
+         * the .data section below (a cache miss on the flash costs 2.4 us) */
+        *(EXCLUDE_FILE(*libmiosix.a:thread.cpp.o *libmiosix.a:timeconversion.cpp.o *libmiosix.a:priority_scheduler.cpp.o *libmiosix.a:cskyv2_context.S.obj *libmiosix.a:hr_c7000_os_timer.cpp.o) .text)
+        *(EXCLUDE_FILE(*libmiosix.a:thread.cpp.o *libmiosix.a:timeconversion.cpp.o *libmiosix.a:priority_scheduler.cpp.o *libmiosix.a:cskyv2_context.S.obj *libmiosix.a:hr_c7000_os_timer.cpp.o) .text.*)
         *(.gnu.linkonce.t.*)
         /* these sections for thumb interwork? */
         *(.glue_7)
@@ -163,6 +165,12 @@ SECTIONS
     .data : ALIGN(8)
     {
         _data = .;
+        /* HD2: code that has to avoid the slow, 4 KB cached flash */
+        *libmiosix.a:thread.cpp.o(.text .text.*)
+        *libmiosix.a:timeconversion.cpp.o(.text .text.*)
+        *libmiosix.a:priority_scheduler.cpp.o(.text .text.*)
+        *libmiosix.a:cskyv2_context.S.obj(.text .text.*)
+        *libmiosix.a:hr_c7000_os_timer.cpp.o(.text .text.*)
         *(.data)
         *(.data.*)
         *(.gnu.linkonce.d.*)
