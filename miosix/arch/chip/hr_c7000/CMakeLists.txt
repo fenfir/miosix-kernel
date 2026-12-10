@@ -19,7 +19,7 @@ set(MIOSIX_MULTILIB_PATH csky/ck803/nofp)
 # The HD2 is built for ck803se: the CK803S core has the classic DSP extension
 # (muls, mulsa), which makes the codec2 encoder about 3% faster, and the
 # context switch saves HI/LO for it. This needs the ck803se toolchain
-# (nix develop ./nix, see docker/Dockerfile.toolchain). The CPU variant is a
+# (recipe: tools/compiler/gcc-15.2.0-mp4.2-csky). The CPU variant is a
 # cache variable, so a build with the plain ck803 toolchain can name it:
 # -DHD2_MCPU=ck803. The linker needs every object of an image, and the
 # toolchain's libraries, to be the same variant.

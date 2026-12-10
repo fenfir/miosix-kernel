@@ -27,7 +27,7 @@ for any HR_C7000 system; only the board layer is HD2-specific.
 
 ## Building
 
-- **Toolchain:** `csky-miosix-elf` GCC (`-mcpu=ck803 -EL`, soft-float). Selected
+- **Toolchain:** `csky-miosix-elf` GCC (`-mcpu=ck803se -EL`, soft-float; `HD2_MCPU` selects the variant). Selected
   by `cmake/Toolchains/gcc-csky.cmake`. The C-SKY multilib emits legacy `.ctors`
   rather than `.init_array`; `tools/kernel_global_objects.pl` handles this.
 - **Unikernel:** the kernel and the (kernelspace) application link into one image;
