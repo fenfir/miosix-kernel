@@ -81,7 +81,7 @@ function(miosix_link_target TARGET)
         add_custom_command(
             TARGET ${TARGET}
             POST_BUILD
-            COMMAND perl ${MIOSIX_SOURCE_DIR}/tools/miosix_size.pl $<TARGET_FILE:${TARGET}>
+            COMMAND perl ${MIOSIX_SOURCE_DIR}/tools/miosix_size.pl --prefix=${MIOSIX_PREFIX} $<TARGET_FILE:${TARGET}>
             COMMENT "Computing $<TARGET_FILE_NAME:${TARGET}> size"
             VERBATIM
         )
